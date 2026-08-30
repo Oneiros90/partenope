@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Partenope</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="hero">
+        <img class="logo" src="assets/logo.png" alt="Partenope" />
+        <div>
+          <h1>Partenope</h1>
+          <p data-i18n="tagline">Convert a Delcampe CSV into eBay upload format</p>
+        </div>
+      </header>
+
+      <section id="dropzone" class="dropzone">
+        <strong data-i18n="dropTitle">Load Delcampe CSV</strong>
+        <span data-i18n="dropHint">Drop the file here or choose it from disk</span>
+        <button type="button" id="btn-load" class="btn primary" data-i18n="chooseFile">
+          Choose file
+        </button>
+      </section>
+
+      <section id="preview" class="card preview hidden">
+        <h2 id="preview-count" data-i18n="noFile">No file</h2>
+        <p id="preview-path" class="muted"></p>
+        <ul id="preview-titles"></ul>
+        <div id="preview-warnings" class="warnings"></div>
+      </section>
+
+      <section class="card settings">
+        <h2 data-i18n="settingsTitle">Selling settings</h2>
+        <p class="muted" data-i18n="settingsHint">
+          Required for the upload. Saved automatically.
+        </p>
+
+        <fieldset>
+          <legend data-i18n="marketplaceLegend">Marketplace and currency</legend>
+          <label>
+            <span data-i18n="ebaySite">eBay site</span>
+            <select id="marketplace" name="marketplace">
+              <option value="US">eBay.com (US / USD)</option>
+              <option value="IT">eBay.it (IT / EUR)</option>
+              <option value="UK">eBay.co.uk (UK / GBP)</option>
+              <option value="DE">eBay.de (DE / EUR)</option>
+              <option value="FR">eBay.fr (FR / EUR)</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="exchangeRate">Exchange rate</span>
+            <input
+              id="exchangeRate"
+              name="exchangeRate"
+              type="number"
+              min="0"
+              step="0.0001"
+              value="1"
+            />
+            <small id="rate-hint" data-i18n="rateHintDefault">
+              Used only when the Delcampe currency differs from the eBay currency
+            </small>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="listingLegend">Listing</legend>
+          <label class="wide">
+            <span data-i18n="location">Location (*Location)</span>
+            <input
+              id="location"
+              name="location"
+              type="text"
+              placeholder="Napoli, Italy"
+            />
+          </label>
+          <label>
+            <span data-i18n="defaultCategory">Default eBay category</span>
+            <input id="defaultCategory" name="defaultCategory" type="text" value="262042" />
+          </label>
+          <label>
+            <span data-i18n="condition">Condition (*ConditionID)</span>
+            <select id="conditionId" name="conditionId">
+              <option value="3000" data-i18n="conditionUsed">3000 — Used</option>
+              <option value="1000" data-i18n="conditionNew">1000 — New</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="shippingLegend">Shipping</legend>
+          <label>
+            <span data-i18n="shippingType">Type</span>
+            <select id="shippingType" name="shippingType">
+              <option value="">—</option>
+              <option value="Flat">Flat</option>
+              <option value="Calculated">Calculated</option>
+              <option value="Freight">Freight</option>
+              <option value="Free">Free</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="service1">Service 1</span>
+            <select id="shippingService1" name="shippingService1">
+              <option value="">—</option>
+              <option value="StandardInternational">StandardInternational</option>
+              <option value="ExpeditedInternational">ExpeditedInternational</option>
+              <option value="OtherInternational">OtherInternational</option>
+              <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
+              <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
+              <option value="IT_PosteDeliveryStandard">IT_PosteDeliveryStandard</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="cost1">Cost 1</span>
+            <input id="shippingCost1" name="shippingCost1" type="text" placeholder="6.50" />
+          </label>
+          <label>
+            <span data-i18n="service2">Service 2</span>
+            <select id="shippingService2" name="shippingService2">
+              <option value="">—</option>
+              <option value="ExpeditedInternational">ExpeditedInternational</option>
+              <option value="StandardInternational">StandardInternational</option>
+              <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
+              <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="cost2">Cost 2</span>
+            <input id="shippingCost2" name="shippingCost2" type="text" />
+          </label>
+          <label>
+            <span data-i18n="dispatch">Dispatch days</span>
+            <select id="dispatchTimeMax" name="dispatchTimeMax">
+              <option value="">—</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="30">30</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend data-i18n="returnsLegend">Returns</legend>
+          <label>
+            <span data-i18n="returnsPolicy">Returns policy</span>
+            <select id="returnsAccepted" name="returnsAccepted">
+              <option value="">—</option>
+              <option value="ReturnsNotAccepted" data-i18n="returnsNotAccepted">
+                Returns not accepted
+              </option>
+              <option value="ReturnsAccepted" data-i18n="returnsAccepted">
+                Returns accepted
+              </option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="returnsWithin">Within</span>
+            <select id="returnsWithin" name="returnsWithin">
+              <option value="">—</option>
+              <option value="Days_14" data-i18n="days14">14 days</option>
+              <option value="Days_30" data-i18n="days30">30 days</option>
+              <option value="Days_60" data-i18n="days60">60 days</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="refund">Refund</span>
+            <select id="refundOption" name="refundOption">
+              <option value="">—</option>
+              <option value="MoneyBack" data-i18n="moneyBack">Money back</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="returnShipping">Return shipping</span>
+            <select id="shippingCostPaidBy" name="shippingCostPaidBy">
+              <option value="">—</option>
+              <option value="Buyer" data-i18n="buyer">Buyer</option>
+              <option value="Seller" data-i18n="seller">Seller</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <details class="gpsr">
+          <summary data-i18n="gpsr">GPSR manufacturer (optional)</summary>
+          <div class="gpsr-grid">
+            <label><span data-i18n="name">Name</span> <input id="manufacturerName" type="text" /></label>
+            <label>
+              <span data-i18n="address1">Address 1</span>
+              <input id="manufacturerAddressLine1" type="text" />
+            </label>
+            <label>
+              <span data-i18n="address2">Address 2</span>
+              <input id="manufacturerAddressLine2" type="text" />
+            </label>
+            <label><span data-i18n="city">City</span> <input id="manufacturerCity" type="text" /></label>
+            <label>
+              <span data-i18n="country">Country</span>
+              <input id="manufacturerCountry" type="text" />
+            </label>
+            <label>
+              <span data-i18n="postalCode">Postal code</span>
+              <input id="manufacturerPostalCode" type="text" />
+            </label>
+            <label>
+              <span data-i18n="state">State / province</span>
+              <input id="manufacturerState" type="text" />
+            </label>
+            <label><span data-i18n="phone">Phone</span> <input id="manufacturerPhone" type="text" /></label>
+            <label>
+              <span data-i18n="email">Email</span>
+              <input id="manufacturerEmail" type="email" />
+            </label>
+            <label>
+              <span data-i18n="url">URL</span>
+              <input id="manufacturerContactUrl" type="text" />
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section class="actions">
+        <button type="button" id="btn-export" class="btn primary" disabled data-i18n="export">
+          Export eBay CSV
+        </button>
+        <button type="button" id="btn-ebay" class="btn ghost" data-i18n="openEbay">
+          Open eBay upload page
+        </button>
+      </section>
+
+      <p id="status" class="status" role="status"></p>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run converter tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Partenope
+        run: npm run tauri build
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: partenope-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/dmg
+            src-tauri/target/release/bundle/macos
+            src-tauri/target/release/bundle/nsis
+            src-tauri/target/release/bundle/msi
+          if-no-files-found: warn
