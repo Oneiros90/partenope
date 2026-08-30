@@ -32,3 +32,5 @@ npm run tauri build
 ```
 
 On a Mac this produces `.app` / `.dmg`. Windows installers are built by GitHub Actions (`.github/workflows/build.yml`) or on a Windows machine.
+
+Pushing a version tag (`v0.1.0`, `v0.2.0`, …) builds both platforms and publishes a [GitHub Release](https://github.com/Oneiros90/partenope/releases) with the `.dmg`, `.exe`, and `.msi` attached. A manual **Run workflow** from the Actions tab only produces downloadable artifacts, not a Release.
