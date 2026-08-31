@@ -12,7 +12,7 @@ The UI follows the system language and ships **English** and **Italian**. Any ot
 4. Export the eBay CSV
 5. Open the eBay upload page (the button follows the selected site, e.g. [eBay.it](https://www.ebay.it/sh/reports)) and upload the file
 
-Delcampe exports with either **semicolon** or **comma** as the field separator; both are accepted. For eBay Italy, Germany, and France the generated file uses a semicolon delimiter, as required by those File Exchange sites. Picture URLs are joined with `|` — never `;`, which eBay rejects.
+Delcampe exports with either **semicolon** or **comma** as the field separator; both are accepted. The eBay file is always comma-separated (File Exchange on eBay.it rejects semicolon headers). Picture URLs are joined with `|` — never `;`, which eBay rejects.
 
 ## Development
 

@@ -366,7 +366,7 @@ fn map_row(
         },
         time_period: year.map(time_period).unwrap_or("").into(),
         pic_url: pic_urls(&row.images),
-        description: to_https(&row.description),
+        description: sanitize_html(&row.description),
         format,
         duration,
         start_price: convert_price(&row.price, &row.currency, target_currency, settings.exchange_rate),
@@ -446,6 +446,10 @@ fn push_pic_url(urls: &mut Vec<String>, raw: &str) {
 
 fn to_https(value: &str) -> String {
     value.replace("http://", "https://")
+}
+
+fn sanitize_html(value: &str) -> String {
+    to_https(value).replace('"', "'")
 }
 
 fn clip_title(title: &str) -> String {
@@ -701,7 +705,6 @@ fn write_ebay_csv(
     .map_err(|e| lang.fmt("csv.info", &[("error", &e.to_string())]))?;
 
     let mut wtr = csv::WriterBuilder::new()
-        .delimiter(mp.csv_delimiter)
         .terminator(csv::Terminator::CRLF)
         .from_writer(file);
 
@@ -1050,8 +1053,14 @@ mod tests {
         assert!(text.contains("Template=fx_category_template_EBAY_IT"));
         assert!(text.contains("SiteID=IT|Country=IT|Currency=EUR"));
         assert!(text.contains("2.80"));
+        let header_line = text.lines().nth(1).expect("action header");
+        assert!(
+            header_line.contains(",CustomLabel,*Category,"),
+            "eBay.it File Exchange expects comma-separated headers, got: {header_line}"
+        );
+        assert!(!header_line.contains(";CustomLabel;"));
 
-        let (headers, records) = records_from_output(&text, b';');
+        let (headers, records) = records_from_output(&text, b',');
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "IT_PostePriorityMail");
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "2.00");
         assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Option"), "StandardInternational");
@@ -1068,7 +1077,7 @@ mod tests {
         settings.exchange_rate = 1.0;
         let out = std::env::temp_dir().join("partenope-test-ebay-it-remap.csv");
         convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
-        let (headers, records) = records_from_output(&read_output(&out), b';');
+        let (headers, records) = records_from_output(&read_output(&out), b',');
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "IT_PostePriorityMail");
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "6.50");
         assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Option"), "");

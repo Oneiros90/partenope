@@ -95,7 +95,6 @@ pub struct Marketplace {
     pub country: &'static str,
     pub currency: &'static str,
     pub template: &'static str,
-    pub csv_delimiter: u8,
     pub default_domestic_service: &'static str,
 }
 
@@ -106,7 +105,6 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "IT",
             currency: "EUR",
             template: "fx_category_template_EBAY_IT",
-            csv_delimiter: b';',
             default_domestic_service: "IT_PostePriorityMail",
         },
         "UK" => Marketplace {
@@ -114,7 +112,6 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "GB",
             currency: "GBP",
             template: "fx_category_template_EBAY_GB",
-            csv_delimiter: b',',
             default_domestic_service: "UK_RoyalMailFirstClassStandard",
         },
         "DE" => Marketplace {
@@ -122,7 +119,6 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "DE",
             currency: "EUR",
             template: "fx_category_template_EBAY_DE",
-            csv_delimiter: b';',
             default_domestic_service: "DE_DeutschePostBrief",
         },
         "FR" => Marketplace {
@@ -130,7 +126,6 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "FR",
             currency: "EUR",
             template: "fx_category_template_EBAY_FR",
-            csv_delimiter: b';',
             default_domestic_service: "FR_PostOfficeLetter",
         },
         _ => Marketplace {
@@ -138,7 +133,6 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "US",
             currency: "USD",
             template: "fx_category_template_EBAY_US",
-            csv_delimiter: b',',
             default_domestic_service: "USPSFirstClass",
         },
     }
@@ -166,11 +160,5 @@ mod tests {
         assert_eq!(ebay_upload_url("UK"), "https://www.ebay.co.uk/sh/reports");
         assert_eq!(ebay_upload_url("DE"), "https://www.ebay.de/sh/reports");
         assert_eq!(ebay_upload_url("FR"), "https://www.ebay.fr/sh/reports");
-    }
-
-    #[test]
-    fn italian_file_uses_semicolon_delimiter() {
-        assert_eq!(marketplace("IT").csv_delimiter, b';');
-        assert_eq!(marketplace("US").csv_delimiter, b',');
     }
 }
