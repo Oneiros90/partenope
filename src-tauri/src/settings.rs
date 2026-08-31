@@ -80,6 +80,12 @@ impl Settings {
         if self.shipping_service_1.trim().is_empty() {
             missing.push(lang.t("field.shipping_service").into());
         }
+        if self.shipping_type.trim().eq_ignore_ascii_case("Flat")
+            && self.shipping_cost_1.trim().is_empty()
+            && self.shipping_cost_2.trim().is_empty()
+        {
+            missing.push(lang.t("field.shipping_cost").into());
+        }
         missing
     }
 }
@@ -89,6 +95,8 @@ pub struct Marketplace {
     pub country: &'static str,
     pub currency: &'static str,
     pub template: &'static str,
+    pub csv_delimiter: u8,
+    pub default_domestic_service: &'static str,
 }
 
 pub fn marketplace(code: &str) -> Marketplace {
@@ -98,30 +106,71 @@ pub fn marketplace(code: &str) -> Marketplace {
             country: "IT",
             currency: "EUR",
             template: "fx_category_template_EBAY_IT",
+            csv_delimiter: b';',
+            default_domestic_service: "IT_PostePriorityMail",
         },
         "UK" => Marketplace {
             site_id: "UK",
             country: "GB",
             currency: "GBP",
             template: "fx_category_template_EBAY_GB",
+            csv_delimiter: b',',
+            default_domestic_service: "UK_RoyalMailFirstClassStandard",
         },
         "DE" => Marketplace {
             site_id: "DE",
             country: "DE",
             currency: "EUR",
             template: "fx_category_template_EBAY_DE",
+            csv_delimiter: b';',
+            default_domestic_service: "DE_DeutschePostBrief",
         },
         "FR" => Marketplace {
             site_id: "FR",
             country: "FR",
             currency: "EUR",
             template: "fx_category_template_EBAY_FR",
+            csv_delimiter: b';',
+            default_domestic_service: "FR_PostOfficeLetter",
         },
         _ => Marketplace {
             site_id: "US",
             country: "US",
             currency: "USD",
             template: "fx_category_template_EBAY_US",
+            csv_delimiter: b',',
+            default_domestic_service: "USPSFirstClass",
         },
+    }
+}
+
+pub fn ebay_upload_url(code: &str) -> &'static str {
+    match code.to_uppercase().as_str() {
+        "IT" => "https://www.ebay.it/sh/reports",
+        "UK" => "https://www.ebay.co.uk/sh/reports",
+        "DE" => "https://www.ebay.de/sh/reports",
+        "FR" => "https://www.ebay.fr/sh/reports",
+        _ => "https://www.ebay.com/sh/reports",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upload_url_follows_marketplace() {
+        assert_eq!(ebay_upload_url("IT"), "https://www.ebay.it/sh/reports");
+        assert_eq!(ebay_upload_url("it"), "https://www.ebay.it/sh/reports");
+        assert_eq!(ebay_upload_url("US"), "https://www.ebay.com/sh/reports");
+        assert_eq!(ebay_upload_url("UK"), "https://www.ebay.co.uk/sh/reports");
+        assert_eq!(ebay_upload_url("DE"), "https://www.ebay.de/sh/reports");
+        assert_eq!(ebay_upload_url("FR"), "https://www.ebay.fr/sh/reports");
+    }
+
+    #[test]
+    fn italian_file_uses_semicolon_delimiter() {
+        assert_eq!(marketplace("IT").csv_delimiter, b';');
+        assert_eq!(marketplace("US").csv_delimiter, b',');
     }
 }

@@ -74,6 +74,8 @@ impl Lang {
             (Self::It, "field.shipping_type") => "Tipo spedizione (ShippingType)",
             (Self::En, "field.shipping_service") => "Shipping service 1",
             (Self::It, "field.shipping_service") => "Servizio di spedizione 1",
+            (Self::En, "field.shipping_cost") => "Shipping cost",
+            (Self::It, "field.shipping_cost") => "Costo di spedizione",
             (Self::En, "warn.empty_title") => "Row {row}: empty title",
             (Self::It, "warn.empty_title") => "Riga {row}: titolo vuoto",
             (Self::En, "warn.missing_image") => "Row {row}: missing image ({title})",

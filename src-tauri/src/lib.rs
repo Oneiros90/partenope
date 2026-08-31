@@ -11,8 +11,6 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
-const EBAY_UPLOAD_URL: &str = "https://www.ebay.com/sh/reports";
-
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
     let lang = Lang::system();
     let dir = app
@@ -115,9 +113,10 @@ async fn convert_csv(
 }
 
 #[tauri::command]
-fn open_ebay_upload(app: AppHandle) -> Result<(), String> {
+fn open_ebay_upload(app: AppHandle, marketplace: Option<String>) -> Result<(), String> {
+    let url = settings::ebay_upload_url(marketplace.as_deref().unwrap_or("US"));
     app.opener()
-        .open_url(EBAY_UPLOAD_URL, None::<&str>)
+        .open_url(url, None::<&str>)
         .map_err(|e| Lang::system().fmt("ebay.open", &[("error", &e.to_string())]))
 }
 

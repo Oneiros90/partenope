@@ -155,7 +155,7 @@ async function exportCsv() {
 
 async function openEbay() {
   try {
-    await invoke("open_ebay_upload");
+    await invoke("open_ebay_upload", { marketplace: $("marketplace").value });
   } catch (err) {
     setStatus(String(err), "err");
   }

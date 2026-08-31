@@ -103,34 +103,54 @@
             </select>
           </label>
           <label>
-            <span data-i18n="service1">Service 1</span>
+            <span data-i18n="service1">Domestic service</span>
             <select id="shippingService1" name="shippingService1">
               <option value="">—</option>
-              <option value="StandardInternational">StandardInternational</option>
-              <option value="ExpeditedInternational">ExpeditedInternational</option>
-              <option value="OtherInternational">OtherInternational</option>
-              <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
-              <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
-              <option value="IT_PosteDeliveryStandard">IT_PosteDeliveryStandard</option>
+              <optgroup data-i18n-label="optDomesticIt" label="Italy">
+                <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
+                <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
+                <option value="IT_PosteDeliveryStandard">IT_PosteDeliveryStandard</option>
+                <option value="IT_RegularMail">IT_RegularMail</option>
+                <option value="IT_PriorityMail">IT_PriorityMail</option>
+                <option value="IT_MailRegisteredLetter">IT_MailRegisteredLetter</option>
+                <option value="IT_Pickup">IT_Pickup</option>
+              </optgroup>
+              <optgroup data-i18n-label="optDomesticOther" label="Other sites">
+                <option value="USPSFirstClass">USPSFirstClass</option>
+                <option value="UK_RoyalMailFirstClassStandard">UK_RoyalMailFirstClassStandard</option>
+                <option value="DE_DeutschePostBrief">DE_DeutschePostBrief</option>
+                <option value="FR_PostOfficeLetter">FR_PostOfficeLetter</option>
+              </optgroup>
+              <optgroup data-i18n-label="optInternational" label="International">
+                <option value="StandardInternational">StandardInternational</option>
+                <option value="ExpeditedInternational">ExpeditedInternational</option>
+                <option value="OtherInternational">OtherInternational</option>
+              </optgroup>
             </select>
           </label>
           <label>
-            <span data-i18n="cost1">Cost 1</span>
-            <input id="shippingCost1" name="shippingCost1" type="text" placeholder="6.50" />
+            <span data-i18n="cost1">Domestic cost</span>
+            <input id="shippingCost1" name="shippingCost1" type="text" placeholder="2.00" />
           </label>
           <label>
-            <span data-i18n="service2">Service 2</span>
+            <span data-i18n="service2">International service</span>
             <select id="shippingService2" name="shippingService2">
               <option value="">—</option>
-              <option value="ExpeditedInternational">ExpeditedInternational</option>
-              <option value="StandardInternational">StandardInternational</option>
-              <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
-              <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
+              <optgroup data-i18n-label="optInternational" label="International">
+                <option value="StandardInternational">StandardInternational</option>
+                <option value="ExpeditedInternational">ExpeditedInternational</option>
+                <option value="OtherInternational">OtherInternational</option>
+              </optgroup>
+              <optgroup data-i18n-label="optDomesticIt" label="Italy">
+                <option value="IT_PostePriorityMail">IT_PostePriorityMail</option>
+                <option value="IT_PosteRegisteredMail">IT_PosteRegisteredMail</option>
+                <option value="IT_PosteDeliveryStandard">IT_PosteDeliveryStandard</option>
+              </optgroup>
             </select>
           </label>
           <label>
-            <span data-i18n="cost2">Cost 2</span>
-            <input id="shippingCost2" name="shippingCost2" type="text" />
+            <span data-i18n="cost2">International cost</span>
+            <input id="shippingCost2" name="shippingCost2" type="text" placeholder="6.50" />
           </label>
           <label>
             <span data-i18n="dispatch">Dispatch days</span>

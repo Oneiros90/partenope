@@ -20,10 +20,13 @@ const STRINGS = {
     conditionNew: "1000 — New",
     shippingLegend: "Shipping",
     shippingType: "Type",
-    service1: "Service 1",
-    cost1: "Cost 1",
-    service2: "Service 2",
-    cost2: "Cost 2",
+    service1: "Domestic service",
+    cost1: "Domestic cost",
+    service2: "International service",
+    cost2: "International cost",
+    optDomesticIt: "Italy",
+    optDomesticOther: "Other sites",
+    optInternational: "International",
     dispatch: "Dispatch days",
     returnsLegend: "Returns",
     returnsPolicy: "Returns policy",
@@ -80,10 +83,13 @@ const STRINGS = {
     conditionNew: "1000 — Nuovo",
     shippingLegend: "Spedizione",
     shippingType: "Tipo",
-    service1: "Servizio 1",
-    cost1: "Costo 1",
-    service2: "Servizio 2",
-    cost2: "Costo 2",
+    service1: "Servizio nazionale",
+    cost1: "Costo nazionale",
+    service2: "Servizio internazionale",
+    cost2: "Costo internazionale",
+    optDomesticIt: "Italia",
+    optDomesticOther: "Altri siti",
+    optInternational: "Internazionale",
     dispatch: "Giorni alla spedizione",
     returnsLegend: "Resi",
     returnsPolicy: "Politica resi",
@@ -144,6 +150,9 @@ export function t(key, vars = {}) {
 export function applyI18n(root = document) {
   root.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
+  });
+  root.querySelectorAll("[data-i18n-label]").forEach((el) => {
+    el.label = t(el.dataset.i18nLabel);
   });
   root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);

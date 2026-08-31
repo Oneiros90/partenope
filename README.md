@@ -10,7 +10,9 @@ The UI follows the system language and ships **English** and **Italian**. Any ot
 2. Load the CSV exported from Delcampe
 3. Fill in the selling settings (location, shipping, returns)
 4. Export the eBay CSV
-5. Open the [eBay upload page](https://www.ebay.com/sh/reports) and upload the file
+5. Open the eBay upload page (the button follows the selected site, e.g. [eBay.it](https://www.ebay.it/sh/reports)) and upload the file
+
+Delcampe exports with either **semicolon** or **comma** as the field separator; both are accepted. For eBay Italy, Germany, and France the generated file uses a semicolon delimiter, as required by those File Exchange sites. Picture URLs are joined with `|` — never `;`, which eBay rejects.
 
 ## Development
 

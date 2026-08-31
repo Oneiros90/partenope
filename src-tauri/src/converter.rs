@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::i18n::Lang;
 use crate::settings::{marketplace, Settings};
@@ -17,22 +17,16 @@ static CITY_PROVINCE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 struct DelcampeRow {
     category_id: String,
     title: String,
     description: String,
-    #[serde(default)]
     personal_reference: String,
-    #[serde(default)]
     currency: String,
-    #[serde(default)]
     selling_type: String,
-    #[serde(default)]
     price: String,
-    #[serde(default)]
     initial_quantity: String,
-    #[serde(default)]
     images: String,
 }
 
@@ -186,21 +180,81 @@ fn read_delcampe(path: &Path, lang: Lang) -> Result<Vec<DelcampeRow>, String> {
 }
 
 fn parse_delcampe_text(text: &str, lang: Lang) -> Result<Vec<DelcampeRow>, String> {
-    let delimiter = detect_delimiter(text);
+    let text = strip_excel_sep_prefix(text);
+    let preferred = detect_delimiter(text);
+    let other = if preferred == b';' { b',' } else { b';' };
+    let first = parse_with_delimiter(text, preferred, lang);
+    if let Ok(rows) = &first {
+        if is_plausible_delcampe(rows) {
+            return first;
+        }
+    }
+    let second = parse_with_delimiter(text, other, lang);
+    if let Ok(rows) = &second {
+        if is_plausible_delcampe(rows) {
+            return second;
+        }
+    }
+    first.and_then(|rows| {
+        if rows.is_empty() {
+            Err(lang.t("csv.empty").into())
+        } else {
+            Ok(rows)
+        }
+    })
+}
+
+fn strip_excel_sep_prefix(text: &str) -> &str {
+    let rest = text.trim_start_matches('\u{feff}');
+    let first = rest.lines().next().unwrap_or("").trim();
+    let lower = first.to_ascii_lowercase();
+    if lower.starts_with("sep=") {
+        rest.split_once('\n').map(|(_, rest)| rest).unwrap_or("")
+    } else {
+        rest
+    }
+}
+
+fn detect_delimiter(text: &str) -> u8 {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("sep=") {
+            return if lower.contains(';') { b';' } else { b',' };
+        }
+        let semis = line.matches(';').count();
+        let commas = line.matches(',').count();
+        return if commas > semis { b',' } else { b';' };
+    }
+    b';'
+}
+
+fn parse_with_delimiter(text: &str, delimiter: u8, lang: Lang) -> Result<Vec<DelcampeRow>, String> {
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(delimiter)
         .flexible(true)
+        .trim(csv::Trim::Headers)
         .from_reader(Cursor::new(text.as_bytes()));
+    let headers = reader
+        .headers()
+        .map_err(|e| lang.fmt("csv.read", &[("error", &e.to_string())]))?
+        .clone();
+    if header_index(&headers, "title").is_none() {
+        return Err(lang.t("csv.empty").into());
+    }
     let mut rows = Vec::new();
-    for (i, result) in reader.deserialize().enumerate() {
+    for (i, result) in reader.records().enumerate() {
         let row_n = (i + 2).to_string();
-        let row: DelcampeRow = result.map_err(|e| {
+        let record = result.map_err(|e| {
             lang.fmt(
                 "csv.invalid",
                 &[("row", &row_n), ("error", &e.to_string())],
             )
         })?;
-        rows.push(row);
+        rows.push(row_from_record(&headers, &record));
     }
     if rows.is_empty() {
         return Err(lang.t("csv.empty").into());
@@ -208,14 +262,38 @@ fn parse_delcampe_text(text: &str, lang: Lang) -> Result<Vec<DelcampeRow>, Strin
     Ok(rows)
 }
 
-fn detect_delimiter(text: &str) -> u8 {
-    let first = text.lines().next().unwrap_or("");
-    let semis = first.matches(';').count();
-    let commas = first.matches(',').count();
-    if semis >= commas {
-        b';'
-    } else {
-        b','
+fn is_plausible_delcampe(rows: &[DelcampeRow]) -> bool {
+    rows.iter().any(|r| !r.title.trim().is_empty())
+}
+
+fn header_index(headers: &csv::StringRecord, name: &str) -> Option<usize> {
+    headers
+        .iter()
+        .position(|h| h.trim().eq_ignore_ascii_case(name))
+}
+
+fn csv_field(headers: &csv::StringRecord, record: &csv::StringRecord, names: &[&str]) -> String {
+    for name in names {
+        if let Some(i) = header_index(headers, name) {
+            if let Some(value) = record.get(i) {
+                return value.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn row_from_record(headers: &csv::StringRecord, record: &csv::StringRecord) -> DelcampeRow {
+    DelcampeRow {
+        category_id: csv_field(headers, record, &["category_id"]),
+        title: csv_field(headers, record, &["title"]),
+        description: csv_field(headers, record, &["description"]),
+        personal_reference: csv_field(headers, record, &["personal_reference"]),
+        currency: csv_field(headers, record, &["currency"]),
+        selling_type: csv_field(headers, record, &["selling_type"]),
+        price: csv_field(headers, record, &["price"]),
+        initial_quantity: csv_field(headers, record, &["initial_quantity"]),
+        images: csv_field(headers, record, &["images", "image"]),
     }
 }
 
@@ -334,12 +412,36 @@ fn convert_price(price: &str, src_currency: &str, target: &str, rate: f64) -> St
 }
 
 fn pic_urls(images: &str) -> String {
-    images
-        .split(['|', ','])
-        .map(|s| to_https(s.trim()))
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join("|")
+    let mut urls = Vec::new();
+    for part in images.split(['|', ';', '\n', '\r']) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if part.matches("http").count() > 1 && part.contains(',') {
+            for sub in part.split(',') {
+                push_pic_url(&mut urls, sub);
+            }
+        } else {
+            push_pic_url(&mut urls, part);
+        }
+    }
+    urls.join("|")
+}
+
+fn push_pic_url(urls: &mut Vec<String>, raw: &str) {
+    let cleaned = to_https(
+        raw.trim()
+            .trim_matches(|c| c == '"' || c == '\'')
+            .trim_end_matches(';')
+            .trim(),
+    );
+    if cleaned.is_empty() || !cleaned.contains("://") || cleaned.contains(';') {
+        return;
+    }
+    if !urls.iter().any(|u| u == &cleaned) {
+        urls.push(cleaned);
+    }
 }
 
 fn to_https(value: &str) -> String {
@@ -529,8 +631,17 @@ const DATA_COLUMNS: &[&str] = &[
     "ShippingType",
     "ShippingService-1:Option",
     "ShippingService-1:Cost",
+    "ShippingService-1:AdditionalCost",
+    "ShippingService-1:Priority",
     "ShippingService-2:Option",
     "ShippingService-2:Cost",
+    "ShippingService-2:AdditionalCost",
+    "ShippingService-2:Priority",
+    "IntlShippingService-1:Option",
+    "IntlShippingService-1:Cost",
+    "IntlShippingService-1:AdditionalCost",
+    "IntlShippingService-1:Priority",
+    "IntlShippingService-1:Locations",
     "*DispatchTimeMax",
     "PromotionalShippingDiscount",
     "ShippingDiscountProfileID",
@@ -590,6 +701,7 @@ fn write_ebay_csv(
     .map_err(|e| lang.fmt("csv.info", &[("error", &e.to_string())]))?;
 
     let mut wtr = csv::WriterBuilder::new()
+        .delimiter(mp.csv_delimiter)
         .terminator(csv::Terminator::CRLF)
         .from_writer(file);
 
@@ -610,15 +722,102 @@ fn write_ebay_csv(
 }
 
 fn listing_record(l: &MappedListing, s: &Settings) -> Vec<String> {
+    let shipping = resolved_shipping(s);
     let mut row = Vec::with_capacity(1 + DATA_COLUMNS.len());
     row.push("Add".into());
     for col in DATA_COLUMNS {
-        row.push(column_value(col, l, s));
+        row.push(column_value(col, l, s, &shipping));
     }
     row
 }
 
-fn column_value(col: &str, l: &MappedListing, s: &Settings) -> String {
+struct ResolvedShipping {
+    shipping_type: String,
+    domestic1_option: String,
+    domestic1_cost: String,
+    domestic2_option: String,
+    domestic2_cost: String,
+    intl_option: String,
+    intl_cost: String,
+    intl_locations: String,
+}
+
+fn is_international_service(code: &str) -> bool {
+    code.to_ascii_lowercase().contains("international")
+}
+
+fn resolved_shipping(s: &Settings) -> ResolvedShipping {
+    let mp = marketplace(&s.marketplace);
+    let mut domestic = Vec::new();
+    let mut international = Vec::new();
+
+    for (option, cost) in [
+        (s.shipping_service_1.trim(), s.shipping_cost_1.trim()),
+        (s.shipping_service_2.trim(), s.shipping_cost_2.trim()),
+    ] {
+        if option.is_empty() {
+            continue;
+        }
+        let cost = if cost.is_empty() { "0.00" } else { cost };
+        if is_international_service(option) {
+            international.push((option.to_string(), cost.to_string()));
+        } else {
+            domestic.push((option.to_string(), cost.to_string()));
+        }
+    }
+
+    if domestic.is_empty() {
+        if !international.is_empty() {
+            let (_, cost) = international.remove(0);
+            domestic.push((mp.default_domestic_service.to_string(), cost));
+        } else {
+            let fallback = s.shipping_cost_1.trim();
+            domestic.push((
+                mp.default_domestic_service.to_string(),
+                if fallback.is_empty() {
+                    "0.00".into()
+                } else {
+                    fallback.to_string()
+                },
+            ));
+        }
+    }
+
+    let (domestic1_option, domestic1_cost) = domestic
+        .first()
+        .cloned()
+        .unwrap_or_else(|| (mp.default_domestic_service.to_string(), "0.00".into()));
+    let (domestic2_option, domestic2_cost) = domestic
+        .get(1)
+        .cloned()
+        .unwrap_or_default();
+    let (intl_option, intl_cost) = international.first().cloned().unwrap_or_default();
+    let intl_locations = if intl_option.is_empty() {
+        String::new()
+    } else {
+        "Worldwide".into()
+    };
+
+    ResolvedShipping {
+        shipping_type: {
+            let t = s.shipping_type.trim();
+            if t.is_empty() {
+                "Flat".into()
+            } else {
+                t.to_string()
+            }
+        },
+        domestic1_option,
+        domestic1_cost,
+        domestic2_option,
+        domestic2_cost,
+        intl_option,
+        intl_cost,
+        intl_locations,
+    }
+}
+
+fn column_value(col: &str, l: &MappedListing, s: &Settings, ship: &ResolvedShipping) -> String {
     match col {
         "CustomLabel" => l.custom_label.clone(),
         "*Category" => l.category.clone(),
@@ -648,11 +847,56 @@ fn column_value(col: &str, l: &MappedListing, s: &Settings) -> String {
         "*StartPrice" => l.start_price.clone(),
         "*Quantity" => l.quantity.clone(),
         "*Location" => s.location.trim().to_string(),
-        "ShippingType" => s.shipping_type.trim().to_string(),
-        "ShippingService-1:Option" => s.shipping_service_1.trim().to_string(),
-        "ShippingService-1:Cost" => s.shipping_cost_1.trim().to_string(),
-        "ShippingService-2:Option" => s.shipping_service_2.trim().to_string(),
-        "ShippingService-2:Cost" => s.shipping_cost_2.trim().to_string(),
+        "ShippingType" => ship.shipping_type.clone(),
+        "ShippingService-1:Option" => ship.domestic1_option.clone(),
+        "ShippingService-1:Cost" => ship.domestic1_cost.clone(),
+        "ShippingService-1:AdditionalCost" => {
+            if ship.domestic1_option.is_empty() {
+                String::new()
+            } else {
+                "0.00".into()
+            }
+        }
+        "ShippingService-1:Priority" => {
+            if ship.domestic1_option.is_empty() {
+                String::new()
+            } else {
+                "1".into()
+            }
+        }
+        "ShippingService-2:Option" => ship.domestic2_option.clone(),
+        "ShippingService-2:Cost" => ship.domestic2_cost.clone(),
+        "ShippingService-2:AdditionalCost" => {
+            if ship.domestic2_option.is_empty() {
+                String::new()
+            } else {
+                "0.00".into()
+            }
+        }
+        "ShippingService-2:Priority" => {
+            if ship.domestic2_option.is_empty() {
+                String::new()
+            } else {
+                "2".into()
+            }
+        }
+        "IntlShippingService-1:Option" => ship.intl_option.clone(),
+        "IntlShippingService-1:Cost" => ship.intl_cost.clone(),
+        "IntlShippingService-1:AdditionalCost" => {
+            if ship.intl_option.is_empty() {
+                String::new()
+            } else {
+                "0.00".into()
+            }
+        }
+        "IntlShippingService-1:Priority" => {
+            if ship.intl_option.is_empty() {
+                String::new()
+            } else {
+                "1".into()
+            }
+        }
+        "IntlShippingService-1:Locations" => ship.intl_locations.clone(),
         "*DispatchTimeMax" => s.dispatch_time_max.trim().to_string(),
         "*ReturnsAcceptedOption" => s.returns_accepted.trim().to_string(),
         "ReturnsWithinOption" => s.returns_within.trim().to_string(),
@@ -748,16 +992,11 @@ mod tests {
         assert!(text.contains("Greetings"));
         assert!(text.contains("3.08")); // 2.8 * 1.10
         assert!(text.contains("Napoli, Italy"));
-        assert!(text.contains("StandardInternational"));
+        assert!(text.contains("USPSFirstClass"));
+        assert!(!text.contains("StandardInternational"));
 
-        let csv_body = text.lines().skip(1).collect::<Vec<_>>().join("\n");
-        let mut rdr = csv::ReaderBuilder::new()
-            .flexible(true)
-            .from_reader(csv_body.as_bytes());
-        let headers: Vec<String> = rdr.headers().unwrap().iter().map(|s| s.to_string()).collect();
+        let (headers, records) = records_from_output(&text, b',');
         assert_eq!(headers[2], "*Category");
-
-        let records: Vec<csv::StringRecord> = rdr.records().map(|r| r.unwrap()).collect();
         assert_eq!(records.len(), 12);
         assert_eq!(&records[0][0], "Add");
         assert_eq!(&records[0][2], "262042"); // Alberobello topographical
@@ -768,6 +1007,32 @@ mod tests {
             .unwrap();
         assert_eq!(&saluti[2], "262043");
         assert!(saluti.iter().any(|c| c == "Umbria"));
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "USPSFirstClass");
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "6.50");
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Priority"), "1");
+        assert!(cell(&headers, &records[0], "PicURL").contains("068_001.jpg"));
+        assert!(!cell(&headers, &records[0], "PicURL").contains(';'));
+    }
+
+    fn records_from_output(text: &str, delimiter: u8) -> (Vec<String>, Vec<csv::StringRecord>) {
+        let csv_body = text.lines().skip(1).collect::<Vec<_>>().join("\n");
+        let mut rdr = csv::ReaderBuilder::new()
+            .delimiter(delimiter)
+            .flexible(true)
+            .from_reader(csv_body.as_bytes());
+        let headers = rdr
+            .headers()
+            .unwrap()
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let records = rdr.records().map(|r| r.unwrap()).collect();
+        (headers, records)
+    }
+
+    fn cell(headers: &[String], row: &csv::StringRecord, name: &str) -> String {
+        let i = headers.iter().position(|h| h == name).expect(name);
+        row[i].to_string()
     }
 
     #[test]
@@ -775,12 +1040,78 @@ mod tests {
         let mut settings = complete_settings();
         settings.marketplace = "IT".into();
         settings.exchange_rate = 1.0;
+        settings.shipping_service_1 = "IT_PostePriorityMail".into();
+        settings.shipping_cost_1 = "2.00".into();
+        settings.shipping_service_2 = "StandardInternational".into();
+        settings.shipping_cost_2 = "6.50".into();
         let out = std::env::temp_dir().join("partenope-test-ebay-it.csv");
         convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
         let text = read_output(&out);
         assert!(text.contains("Template=fx_category_template_EBAY_IT"));
         assert!(text.contains("SiteID=IT|Country=IT|Currency=EUR"));
         assert!(text.contains("2.80"));
+
+        let (headers, records) = records_from_output(&text, b';');
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "IT_PostePriorityMail");
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "2.00");
+        assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Option"), "StandardInternational");
+        assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Cost"), "6.50");
+        assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Locations"), "Worldwide");
+        assert!(!cell(&headers, &records[0], "PicURL").contains(';'));
+        assert!(!cell(&headers, &records[0], "VideoID").contains(';'));
+    }
+
+    #[test]
+    fn remaps_international_only_shipping_on_italy() {
+        let mut settings = complete_settings();
+        settings.marketplace = "IT".into();
+        settings.exchange_rate = 1.0;
+        let out = std::env::temp_dir().join("partenope-test-ebay-it-remap.csv");
+        convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
+        let (headers, records) = records_from_output(&read_output(&out), b';');
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "IT_PostePriorityMail");
+        assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "6.50");
+        assert_eq!(cell(&headers, &records[0], "IntlShippingService-1:Option"), "");
+    }
+
+    #[test]
+    fn parses_comma_delimited_delcampe_csv() {
+        let comma = concat!(
+            "category_id,title,description,personal_reference,currency,selling_type,price,initial_quantity,",
+            "minimum_bid_step,renew_duration,renew_total_count,shipping_model,weight,sale_end_time,",
+            "lister_sale_end_day,option_last_minute_extension,option_anonymous_buyer,option_strong_title,",
+            "option_background_color,option_border_color,option_list_promotion,option_homepage_promotion,",
+            "has_renewable_options,images\n",
+            r#"9481,"UMBERTIDE ( PERUGIA ) SALUTI","CARTOLINA, FORMATO GRANDE",,EUR,fixed_price,2.8,1,,7,99,,,02:38,4,N,N,N,N,N,N,N,0,http://www.delcampe.net/static/img_large/auction/000/079/399/116_001.jpg;http://www.delcampe.net/static/img_large/auction/000/079/399/116_002.jpg"#,
+            "\n"
+        );
+        let rows = parse_delcampe_text(comma, Lang::En).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].title.contains("UMBERTIDE"));
+        assert_eq!(rows[0].currency, "EUR");
+        assert_eq!(
+            pic_urls(&rows[0].images),
+            "https://www.delcampe.net/static/img_large/auction/000/079/399/116_001.jpg|https://www.delcampe.net/static/img_large/auction/000/079/399/116_002.jpg"
+        );
+    }
+
+    #[test]
+    fn pic_urls_never_contain_semicolons() {
+        let joined = pic_urls(
+            "http://a.example/1.jpg;http://a.example/2.jpg|https://a.example/3.jpg;",
+        );
+        assert!(!joined.contains(';'));
+        assert_eq!(
+            joined,
+            "https://a.example/1.jpg|https://a.example/2.jpg|https://a.example/3.jpg"
+        );
+    }
+
+    #[test]
+    fn detects_comma_and_semicolon_delimiters() {
+        assert_eq!(detect_delimiter("a;b;c"), b';');
+        assert_eq!(detect_delimiter("a,b,c"), b',');
+        assert_eq!(detect_delimiter("sep=,\ncategory_id,title"), b',');
     }
 
     #[test]
