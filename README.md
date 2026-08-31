@@ -35,4 +35,17 @@ npm run tauri build
 
 On a Mac this produces `.app` / `.dmg`. Windows installers are built by GitHub Actions (`.github/workflows/build.yml`) or on a Windows machine.
 
-Pushing a version tag (`v0.1.0`, `v0.2.0`, …) builds both platforms and publishes a [GitHub Release](https://github.com/Oneiros90/partenope/releases) with the `.dmg`, `.exe`, and `.msi` attached. A manual **Run workflow** from the Actions tab only produces downloadable artifacts, not a Release.
+Bump the version (rewrites `package.json`, `tauri.conf.json`, `Cargo.toml`, lockfiles, then commits and tags):
+
+```bash
+node tools/bump.mjs patch          # or minor / major / 0.2.2
+node tools/bump.mjs patch --push   # also push branch + tag
+```
+
+Pushing a version tag (`v0.1.0`, `v0.2.0`, …) builds macOS, Windows, and the WASM web app, publishes a [GitHub Release](https://github.com/Oneiros90/partenope/releases) with the `.dmg`, `.exe`, `.msi`, and a `partenope-web.zip`, and deploys the web build to GitHub Pages. A manual **Run workflow** from the Actions tab produces downloadable artifacts and updates Pages, but does not create a Release.
+
+Web build locally (requires [`wasm-pack`](https://rustwasm.github.io/wasm-pack/)):
+
+```bash
+npm run wasm
+```

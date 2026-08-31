@@ -1,6 +1,8 @@
 import { applyI18n, setLocale, t } from "./i18n.js";
 
-const { invoke } = window.__TAURI__.core;
+const SETTINGS_KEY = "partenope-settings";
+const isTauri = Boolean(window.__TAURI__?.core);
+const invoke = window.__TAURI__?.core?.invoke;
 
 const fields = {
   marketplace: "marketplace",
@@ -39,10 +41,24 @@ const currencyByMarket = {
 };
 
 let currentPath = null;
+let currentText = null;
 let sourceCurrencies = [];
+let wasmMod;
 
 function $(id) {
   return document.getElementById(id);
+}
+
+function localeTag() {
+  return navigator.language || "en";
+}
+
+async function getWasm() {
+  if (!wasmMod) {
+    wasmMod = await import("./wasm/partenope_wasm.js");
+    await wasmMod.default();
+  }
+  return wasmMod;
 }
 
 function setStatus(text, kind = "") {
@@ -88,20 +104,40 @@ function suggestedName() {
   return `partenope-ebay-${y}${m}${d}.csv`;
 }
 
-async function showPreview(path) {
-  const preview = await invoke("parse_delcampe", { path });
+function applyPreview(preview) {
   currentPath = preview.path;
   sourceCurrencies = preview.currencies || [];
   $("preview").classList.remove("hidden");
   $("preview-count").textContent = t("previewReady", { count: preview.count });
   $("preview-path").textContent = preview.path;
   $("preview-titles").innerHTML = preview.titles
-    .map((t) => `<li>${escapeHtml(t)}</li>`)
+    .map((title) => `<li>${escapeHtml(title)}</li>`)
     .join("");
   $("preview-warnings").textContent = (preview.warnings || []).slice(0, 8).join("\n");
   $("btn-export").disabled = false;
   updateRateHint();
   setStatus(t("loaded", { count: preview.count }), "ok");
+}
+
+async function showPreview(path) {
+  const preview = await invoke("parse_delcampe", { path });
+  currentText = null;
+  applyPreview(preview);
+}
+
+async function showPreviewText(name, text) {
+  const wasm = await getWasm();
+  const preview = JSON.parse(wasm.parse_csv(text, name, localeTag()));
+  currentText = text;
+  applyPreview(preview);
+}
+
+async function loadFileObject(file) {
+  if (isTauri && file.path) {
+    await showPreview(file.path);
+    return;
+  }
+  await showPreviewText(file.name, await file.text());
 }
 
 function escapeHtml(value) {
@@ -114,27 +150,54 @@ function escapeHtml(value) {
 
 async function loadFromDialog() {
   try {
-    const path = await invoke("pick_delcampe_csv");
-    if (path) await showPreview(path);
+    if (isTauri) {
+      const path = await invoke("pick_delcampe_csv");
+      if (path) await showPreview(path);
+      return;
+    }
+    const input = $("file-input");
+    input.value = "";
+    input.click();
   } catch (err) {
     setStatus(String(err), "err");
   }
 }
 
+function downloadCsv(contents, filename) {
+  const blob = new Blob([contents], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 async function exportCsv() {
-  if (!currentPath) {
+  if (!currentPath && !currentText) {
     setStatus(t("loadFirst"), "err");
     return;
   }
   try {
-    const result = await invoke("convert_csv", {
-      inputPath: currentPath,
-      settings: readSettings(),
-      suggestedName: suggestedName(),
-    });
-    if (!result) {
-      setStatus(t("exportCanceled"));
-      return;
+    const settings = readSettings();
+    let result;
+    if (isTauri && currentText == null) {
+      result = await invoke("convert_csv", {
+        inputPath: currentPath,
+        settings,
+        suggestedName: suggestedName(),
+      });
+      if (!result) {
+        setStatus(t("exportCanceled"));
+        return;
+      }
+    } else {
+      const wasm = await getWasm();
+      result = JSON.parse(wasm.convert_csv(currentText, JSON.stringify(settings), localeTag()));
+      downloadCsv(result.csv, suggestedName());
+      persistSettings(settings);
     }
     const extra =
       result.warnings && result.warnings.length
@@ -143,7 +206,7 @@ async function exportCsv() {
     setStatus(
       t("exported", {
         count: result.written,
-        path: result.outputPath,
+        path: result.outputPath || suggestedName(),
         extra,
       }),
       "ok",
@@ -155,7 +218,13 @@ async function exportCsv() {
 
 async function openEbay() {
   try {
-    await invoke("open_ebay_upload", { marketplace: $("marketplace").value });
+    const marketplace = $("marketplace").value;
+    if (isTauri) {
+      await invoke("open_ebay_upload", { marketplace });
+      return;
+    }
+    const wasm = await getWasm();
+    window.open(wasm.ebayUploadUrl(marketplace), "_blank", "noopener,noreferrer");
   } catch (err) {
     setStatus(String(err), "err");
   }
@@ -163,27 +232,29 @@ async function openEbay() {
 
 async function setupDrop() {
   const zone = $("dropzone");
-  try {
-    const webview =
-      window.__TAURI__.webview?.getCurrentWebview?.() ||
-      window.__TAURI__.webviewWindow?.getCurrentWebviewWindow?.();
-    if (webview?.onDragDropEvent) {
-      await webview.onDragDropEvent((event) => {
-        const payload = event.payload;
-        if (payload.type === "enter" || payload.type === "over") {
-          zone.classList.add("over");
-        } else if (payload.type === "leave") {
-          zone.classList.remove("over");
-        } else if (payload.type === "drop") {
-          zone.classList.remove("over");
-          const path = payload.paths?.[0];
-          if (path) showPreview(path).catch((err) => setStatus(String(err), "err"));
-        }
-      });
-      return;
+  if (isTauri) {
+    try {
+      const webview =
+        window.__TAURI__.webview?.getCurrentWebview?.() ||
+        window.__TAURI__.webviewWindow?.getCurrentWebviewWindow?.();
+      if (webview?.onDragDropEvent) {
+        await webview.onDragDropEvent((event) => {
+          const payload = event.payload;
+          if (payload.type === "enter" || payload.type === "over") {
+            zone.classList.add("over");
+          } else if (payload.type === "leave") {
+            zone.classList.remove("over");
+          } else if (payload.type === "drop") {
+            zone.classList.remove("over");
+            const path = payload.paths?.[0];
+            if (path) showPreview(path).catch((err) => setStatus(String(err), "err"));
+          }
+        });
+        return;
+      }
+    } catch {
+      // fallback HTML5
     }
-  } catch {
-    // fallback HTML5
   }
 
   zone.addEventListener("dragover", (e) => {
@@ -195,37 +266,69 @@ async function setupDrop() {
     e.preventDefault();
     zone.classList.remove("over");
     const file = e.dataTransfer?.files?.[0];
-    if (file?.path) {
-      try {
-        await showPreview(file.path);
-      } catch (err) {
-        setStatus(String(err), "err");
-      }
-    } else {
+    if (!file) {
       setStatus(t("dropFallback"), "err");
+      return;
+    }
+    try {
+      await loadFileObject(file);
+    } catch (err) {
+      setStatus(String(err), "err");
     }
   });
+}
+
+function persistSettings(settings) {
+  if (isTauri) {
+    invoke("save_settings", { settings }).catch(() => {});
+    return;
+  }
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+function loadLocalSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
 
 let saveTimer;
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    invoke("save_settings", { settings: readSettings() }).catch(() => {});
-  }, 400);
+  saveTimer = setTimeout(() => persistSettings(readSettings()), 400);
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
-  try {
-    setLocale(await invoke("app_locale"));
-  } catch {
-    setLocale(navigator.language || "en");
+  if (isTauri) {
+    try {
+      setLocale(await invoke("app_locale"));
+    } catch {
+      setLocale(localeTag());
+    }
+  } else {
+    setLocale(localeTag());
   }
   applyI18n();
 
   $("btn-load").addEventListener("click", loadFromDialog);
   $("btn-export").addEventListener("click", exportCsv);
   $("btn-ebay").addEventListener("click", openEbay);
+  $("file-input").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      await loadFileObject(file);
+    } catch (err) {
+      setStatus(String(err), "err");
+    }
+  });
   $("marketplace").addEventListener("change", () => {
     updateRateHint();
     scheduleSave();
@@ -236,7 +339,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
 
   try {
-    writeSettings(await invoke("load_settings"));
+    const settings = isTauri ? await invoke("load_settings") : loadLocalSettings();
+    writeSettings(
+      settings || {
+        marketplace: "US",
+        exchangeRate: 1,
+        defaultCategory: "262042",
+        conditionId: "3000",
+        shippingType: "Flat",
+      },
+    );
   } catch {
     writeSettings({
       marketplace: "US",

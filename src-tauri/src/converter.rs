@@ -79,7 +79,25 @@ struct MappedListing {
 }
 
 pub fn parse_delcampe_file(path: &Path, lang: Lang) -> Result<Preview, String> {
-    let rows = read_delcampe(path, lang)?;
+    let bytes = std::fs::read(path)
+        .map_err(|e| lang.fmt("csv.read", &[("error", &e.to_string())]))?;
+    parse_delcampe_text_named(&decode_csv_bytes(&bytes), &path.display().to_string(), lang)
+}
+
+pub fn parse_delcampe_text_named(text: &str, source: &str, lang: Lang) -> Result<Preview, String> {
+    let rows = parse_delcampe_text(text, lang)?;
+    Ok(preview_from_rows(&rows, source, lang))
+}
+
+fn decode_csv_bytes(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        String::from_utf8_lossy(&bytes[3..]).into_owned()
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+fn preview_from_rows(rows: &[DelcampeRow], source: &str, lang: Lang) -> Preview {
     let mut currencies = Vec::new();
     let mut warnings = Vec::new();
     for (i, row) in rows.iter().enumerate() {
@@ -111,13 +129,13 @@ pub fn parse_delcampe_file(path: &Path, lang: Lang) -> Result<Preview, String> {
         .filter(|t| !t.is_empty())
         .take(5)
         .collect();
-    Ok(Preview {
-        path: path.display().to_string(),
+    Preview {
+        path: source.to_string(),
         count: rows.len(),
         titles,
         warnings,
         currencies,
-    })
+    }
 }
 
 pub fn convert_file(
@@ -126,12 +144,26 @@ pub fn convert_file(
     settings: &Settings,
     lang: Lang,
 ) -> Result<ConvertResult, String> {
+    let bytes = std::fs::read(input)
+        .map_err(|e| lang.fmt("csv.read", &[("error", &e.to_string())]))?;
+    let (csv_bytes, mut result) = convert_text(&decode_csv_bytes(&bytes), settings, lang)?;
+    std::fs::write(output, csv_bytes)
+        .map_err(|e| lang.fmt("csv.write", &[("error", &e.to_string())]))?;
+    result.output_path = output.display().to_string();
+    Ok(result)
+}
+
+pub fn convert_text(
+    text: &str,
+    settings: &Settings,
+    lang: Lang,
+) -> Result<(Vec<u8>, ConvertResult), String> {
     let missing = settings.missing_required(lang);
     if !missing.is_empty() {
         return Err(lang.fmt("missing.prefix", &[("fields", &missing.join(", "))]));
     }
 
-    let rows = read_delcampe(input, lang)?;
+    let rows = parse_delcampe_text(text, lang)?;
     let mp = marketplace(&settings.marketplace);
     let mut warnings = Vec::new();
     let mut skipped = 0;
@@ -158,25 +190,16 @@ pub fn convert_file(
         listings.push(map_row(row, settings, &mp.currency, n, lang, &mut warnings));
     }
 
-    write_ebay_csv(output, settings, &listings, lang)?;
-
-    Ok(ConvertResult {
-        written: listings.len(),
-        skipped,
-        output_path: output.display().to_string(),
-        warnings,
-    })
-}
-
-fn read_delcampe(path: &Path, lang: Lang) -> Result<Vec<DelcampeRow>, String> {
-    let bytes = std::fs::read(path)
-        .map_err(|e| lang.fmt("csv.read", &[("error", &e.to_string())]))?;
-    let text = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        String::from_utf8_lossy(&bytes[3..]).into_owned()
-    } else {
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
-    parse_delcampe_text(&text, lang)
+    let csv_bytes = write_ebay_csv_bytes(settings, &listings, lang)?;
+    Ok((
+        csv_bytes,
+        ConvertResult {
+            written: listings.len(),
+            skipped,
+            output_path: String::new(),
+            warnings,
+        },
+    ))
 }
 
 fn parse_delcampe_text(text: &str, lang: Lang) -> Result<Vec<DelcampeRow>, String> {
@@ -681,24 +704,21 @@ const DATA_COLUMNS: &[&str] = &[
     "Responsible Person 1 ContactURL",
 ];
 
-fn write_ebay_csv(
-    output: &Path,
+fn write_ebay_csv_bytes(
     settings: &Settings,
     listings: &[MappedListing],
     lang: Lang,
-) -> Result<(), String> {
+) -> Result<Vec<u8>, String> {
     let mp = marketplace(&settings.marketplace);
     let action_header = format!(
         "*Action(SiteID={}|Country={}|Currency={}|Version=1193|CC=UTF-8)",
         mp.site_id, mp.country, mp.currency
     );
 
-    let mut file = std::fs::File::create(output)
-        .map_err(|e| lang.fmt("csv.write", &[("error", &e.to_string())]))?;
-    file.write_all(&[0xEF, 0xBB, 0xBF])
-        .map_err(|e| lang.fmt("csv.bom", &[("error", &e.to_string())]))?;
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
     write!(
-        file,
+        buf,
         "Info,Version=1.0.0,Template={}\r\n",
         mp.template
     )
@@ -706,7 +726,7 @@ fn write_ebay_csv(
 
     let mut wtr = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(file);
+        .from_writer(buf);
 
     let mut header = Vec::with_capacity(1 + DATA_COLUMNS.len());
     header.push(action_header);
@@ -721,7 +741,8 @@ fn write_ebay_csv(
 
     wtr.flush()
         .map_err(|e| lang.fmt("csv.flush", &[("error", &e.to_string())]))?;
-    Ok(())
+    wtr.into_inner()
+        .map_err(|e| lang.fmt("csv.flush", &[("error", &e.error().to_string())]))
 }
 
 fn listing_record(l: &MappedListing, s: &Settings) -> Vec<String> {
