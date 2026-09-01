@@ -18,19 +18,89 @@
       </header>
 
       <section id="dropzone" class="dropzone">
-        <strong data-i18n="dropTitle">Load Delcampe CSV</strong>
+        <strong>
+          <span data-i18n="dropTitle">Load Delcampe CSV</span>
+          (<a
+            class="drop-link"
+            href="https://www.delcampe.net/it/collezionismo/sell/item-for-sale/ongoing"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-i18n="exportFromHere"
+            >Export it from here!</a
+          >)
+        </strong>
         <span data-i18n="dropHint">Drop the file here or choose it from disk</span>
         <button type="button" id="btn-load" class="btn primary" data-i18n="chooseFile">
           Choose file
         </button>
+        <p id="drop-loading" class="drop-loading hidden" data-i18n="loadingCsv">
+          Loading CSV and Delcampe categories…
+        </p>
         <input id="file-input" type="file" accept=".csv,text/csv,text/plain" hidden />
       </section>
 
       <section id="preview" class="card preview hidden">
         <h2 id="preview-count" data-i18n="noFile">No file</h2>
         <p id="preview-path" class="muted"></p>
-        <ul id="preview-titles"></ul>
+        <div class="table-toolbar">
+          <input
+            id="listing-search"
+            type="search"
+            data-i18n-placeholder="searchListings"
+            placeholder="Search listings…"
+          />
+          <label class="check">
+            <input id="filter-truncated" type="checkbox" />
+            <span data-i18n="filterTruncated">Truncated titles</span>
+          </label>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="listings-table">
+            <thead>
+              <tr>
+                <th class="col-photo" data-i18n="colPhoto">Photo</th>
+                <th>
+                  <button type="button" class="sort" data-sort="title" data-i18n="colTitle">
+                    Title
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort" data-sort="delcampe" data-i18n="colDelcampe">
+                    Delcampe category
+                  </button>
+                </th>
+                <th>
+                  <button type="button" class="sort" data-sort="ebay" data-i18n="colEbay">
+                    eBay category
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="listings-body"></tbody>
+          </table>
+        </div>
+        <p id="listings-empty" class="muted hidden" data-i18n="listingsEmpty">
+          No listings match the current filters
+        </p>
         <div id="preview-warnings" class="warnings"></div>
+      </section>
+
+      <section id="category-map" class="card hidden">
+        <h2 data-i18n="categoryMapTitle">Category mapping</h2>
+        <p class="muted" data-i18n="categoryMapHint">
+          Default eBay category for listings set to Automatic, by Delcampe category.
+        </p>
+        <div class="table-scroll table-scroll-sm">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="colDelcampe">Delcampe category</th>
+                <th data-i18n="colEbay">eBay category</th>
+              </tr>
+            </thead>
+            <tbody id="category-map-body"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="card settings">
@@ -77,10 +147,6 @@
               type="text"
               placeholder="Napoli, Italy"
             />
-          </label>
-          <label>
-            <span data-i18n="defaultCategory">Default eBay category</span>
-            <input id="defaultCategory" name="defaultCategory" type="text" value="262042" />
           </label>
           <label>
             <span data-i18n="condition">Condition (*ConditionID)</span>

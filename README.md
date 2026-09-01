@@ -4,6 +4,8 @@ Desktop converter from **Delcampe CSV** to **eBay File Exchange CSV**. Built wit
 
 The UI follows the system language and ships **English** and **Italian**. Any other locale falls back to English.
 
+Use it in the browser at [https://oneiros90.github.io/partenope/](https://oneiros90.github.io/partenope/), or install the desktop app from [Releases](https://github.com/Oneiros90/partenope/releases).
+
 ## Usage
 
 1. Launch Partenope
@@ -44,7 +46,13 @@ node tools/bump.mjs patch --push   # also push branch + tag
 
 Pushing a version tag (`v0.1.0`, `v0.2.0`, …) builds macOS, Windows, and the WASM web app, publishes a [GitHub Release](https://github.com/Oneiros90/partenope/releases) with the `.dmg`, `.exe`, `.msi`, and a `partenope-web.zip`, and deploys the web build to GitHub Pages. A manual **Run workflow** from the Actions tab produces downloadable artifacts and updates Pages, but does not create a Release.
 
-Web build locally (requires [`wasm-pack`](https://rustwasm.github.io/wasm-pack/)):
+Web locally (requires [`wasm-pack`](https://rustwasm.github.io/wasm-pack/)):
+
+```bash
+npm run web
+```
+
+This compiles the WASM crate and starts a Vite dev server with hot-reload at [http://localhost:1420](http://localhost:1420). To rebuild WASM only (after Rust changes, while the server is already running):
 
 ```bash
 npm run wasm

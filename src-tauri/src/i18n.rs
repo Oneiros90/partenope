@@ -98,6 +98,14 @@ impl Lang {
             }
             (Self::En, "warn.truncated") => "Row {row}: title truncated to {max} characters",
             (Self::It, "warn.truncated") => "Riga {row}: titolo troncato a {max} caratteri",
+            (Self::En, "warn.unmapped_category") => {
+                "Row {row}: no eBay category mapped for Delcampe {category}, using 262042"
+            }
+            (Self::It, "warn.unmapped_category") => {
+                "Riga {row}: nessuna categoria eBay per Delcampe {category}, uso 262042"
+            }
+            (Self::En, "http.fetch") => "Could not download: {error}",
+            (Self::It, "http.fetch") => "Download fallito: {error}",
             _ => "",
         }
     }

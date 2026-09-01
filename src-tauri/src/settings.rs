@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -6,7 +8,8 @@ pub struct Settings {
     pub marketplace: String,
     pub exchange_rate: f64,
     pub location: String,
-    pub default_category: String,
+    #[serde(default)]
+    pub category_map: HashMap<String, String>,
     pub condition_id: String,
     pub shipping_type: String,
     pub shipping_service_1: String,
@@ -36,7 +39,7 @@ impl Default for Settings {
             marketplace: "US".into(),
             exchange_rate: 1.0,
             location: String::new(),
-            default_category: "262042".into(),
+            category_map: HashMap::new(),
             condition_id: "3000".into(),
             shipping_type: "Flat".into(),
             shipping_service_1: String::new(),
@@ -160,5 +163,24 @@ mod tests {
         assert_eq!(ebay_upload_url("UK"), "https://www.ebay.co.uk/sh/reports");
         assert_eq!(ebay_upload_url("DE"), "https://www.ebay.de/sh/reports");
         assert_eq!(ebay_upload_url("FR"), "https://www.ebay.fr/sh/reports");
+    }
+
+    #[test]
+    fn category_map_defaults_when_missing() {
+        let json = r#"{
+            "marketplace":"US","exchangeRate":1.0,"location":"Napoli",
+            "conditionId":"3000","shippingType":"Flat",
+            "shippingService1":"IT_PostePriorityMail","shippingCost1":"2",
+            "shippingService2":"","shippingCost2":"",
+            "dispatchTimeMax":"3","returnsAccepted":"ReturnsNotAccepted",
+            "returnsWithin":"","refundOption":"","shippingCostPaidBy":"",
+            "manufacturerName":"","manufacturerAddressLine1":"","manufacturerAddressLine2":"",
+            "manufacturerCity":"","manufacturerCountry":"","manufacturerPostalCode":"",
+            "manufacturerState":"","manufacturerPhone":"","manufacturerEmail":"",
+            "manufacturerContactUrl":"","defaultCategory":"262042"
+        }"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        assert!(settings.category_map.is_empty());
+        assert_eq!(settings.location, "Napoli");
     }
 }

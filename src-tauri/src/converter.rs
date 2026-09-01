@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::io::{Cursor, Write};
 use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::i18n::Lang;
 use crate::settings::{marketplace, Settings};
@@ -17,7 +18,7 @@ static CITY_PROVINCE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct DelcampeRow {
     category_id: String,
     title: String,
@@ -32,12 +33,31 @@ struct DelcampeRow {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PreviewListing {
+    pub index: usize,
+    pub title: String,
+    pub category_id: String,
+    pub image_url: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Preview {
     pub path: String,
     pub count: usize,
-    pub titles: Vec<String>,
+    pub listings: Vec<PreviewListing>,
     pub warnings: Vec<String>,
     pub currencies: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListingOverride {
+    pub index: usize,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub ebay_category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -123,16 +143,20 @@ fn preview_from_rows(rows: &[DelcampeRow], source: &str, lang: Lang) -> Preview 
             currencies.push(cur);
         }
     }
-    let titles = rows
+    let listings = rows
         .iter()
-        .map(|r| r.title.trim().to_string())
-        .filter(|t| !t.is_empty())
-        .take(5)
+        .enumerate()
+        .map(|(index, row)| PreviewListing {
+            index,
+            title: row.title.trim().to_string(),
+            category_id: row.category_id.trim().to_string(),
+            image_url: first_image_url(&row.images),
+        })
         .collect();
     Preview {
         path: source.to_string(),
         count: rows.len(),
-        titles,
+        listings,
         warnings,
         currencies,
     }
@@ -142,11 +166,13 @@ pub fn convert_file(
     input: &Path,
     output: &Path,
     settings: &Settings,
+    overrides: &[ListingOverride],
     lang: Lang,
 ) -> Result<ConvertResult, String> {
     let bytes = std::fs::read(input)
         .map_err(|e| lang.fmt("csv.read", &[("error", &e.to_string())]))?;
-    let (csv_bytes, mut result) = convert_text(&decode_csv_bytes(&bytes), settings, lang)?;
+    let (csv_bytes, mut result) =
+        convert_text(&decode_csv_bytes(&bytes), settings, overrides, lang)?;
     std::fs::write(output, csv_bytes)
         .map_err(|e| lang.fmt("csv.write", &[("error", &e.to_string())]))?;
     result.output_path = output.display().to_string();
@@ -156,6 +182,7 @@ pub fn convert_file(
 pub fn convert_text(
     text: &str,
     settings: &Settings,
+    overrides: &[ListingOverride],
     lang: Lang,
 ) -> Result<(Vec<u8>, ConvertResult), String> {
     let missing = settings.missing_required(lang);
@@ -168,8 +195,15 @@ pub fn convert_text(
     let mut warnings = Vec::new();
     let mut skipped = 0;
     let mut listings = Vec::new();
+    let override_by_index: HashMap<usize, &ListingOverride> =
+        overrides.iter().map(|item| (item.index, item)).collect();
 
-    for (i, row) in rows.iter().enumerate() {
+    for (i, source) in rows.iter().enumerate() {
+        let mut row = source.clone();
+        let over = override_by_index.get(&i).copied();
+        if let Some(title) = over.and_then(|item| item.title.as_deref()) {
+            row.title = title.to_string();
+        }
         let n = i + 2;
         let row_n = n.to_string();
         if row.title.trim().is_empty() {
@@ -187,7 +221,7 @@ pub fn convert_text(
                 &[("row", &row_n), ("from", &src_cur), ("to", mp.currency)],
             ));
         }
-        listings.push(map_row(row, settings, &mp.currency, n, lang, &mut warnings));
+        listings.push(map_row(&row, settings, over, &mp.currency, n, lang, &mut warnings));
     }
 
     let csv_bytes = write_ebay_csv_bytes(settings, &listings, lang)?;
@@ -323,6 +357,7 @@ fn row_from_record(headers: &csv::StringRecord, record: &csv::StringRecord) -> D
 fn map_row(
     row: &DelcampeRow,
     settings: &Settings,
+    over: Option<&ListingOverride>,
     target_currency: &str,
     line: usize,
     lang: Lang,
@@ -357,7 +392,14 @@ fn map_row(
 
     MappedListing {
         custom_label: row.personal_reference.trim().to_string(),
-        category: ebay_category(&row.category_id, &settings.default_category),
+        category: resolve_ebay_category(
+            &row.category_id,
+            over.and_then(|item| item.ebay_category.as_deref()),
+            &settings.category_map,
+            line,
+            lang,
+            warnings,
+        ),
         title,
         condition_id: if settings.condition_id.trim().is_empty() {
             "3000".into()
@@ -397,18 +439,35 @@ fn map_row(
     }
 }
 
-fn ebay_category(delcampe_id: &str, default: &str) -> String {
-    match delcampe_id.trim() {
-        "9481" | "22058" => "262043".into(),
-        _ => {
-            let d = default.trim();
-            if d.is_empty() {
-                "262042".into()
-            } else {
-                d.to_string()
-            }
-        }
+fn resolve_ebay_category(
+    delcampe_id: &str,
+    override_cat: Option<&str>,
+    map: &HashMap<String, String>,
+    line: usize,
+    lang: Lang,
+    warnings: &mut Vec<String>,
+) -> String {
+    if let Some(id) = override_cat.map(str::trim).filter(|value| !value.is_empty()) {
+        return id.to_string();
     }
+    let key = delcampe_id.trim();
+    if let Some(id) = map.get(key).map(|value| value.trim()).filter(|value| !value.is_empty()) {
+        return id.to_string();
+    }
+    warnings.push(lang.fmt(
+        "warn.unmapped_category",
+        &[("row", &line.to_string()), ("category", key)],
+    ));
+    "262042".into()
+}
+
+fn first_image_url(images: &str) -> String {
+    pic_urls(images)
+        .split('|')
+        .next()
+        .filter(|url| !url.is_empty())
+        .unwrap_or("")
+        .to_string()
 }
 
 fn infer_theme(category_id: &str, blob: &str) -> String {
@@ -956,7 +1015,11 @@ mod tests {
             marketplace: "US".into(),
             exchange_rate: 1.10,
             location: "Napoli, Italy".into(),
-            default_category: "262042".into(),
+            category_map: HashMap::from([
+                ("9434".into(), "262042".into()),
+                ("22058".into(), "262043".into()),
+                ("9481".into(), "262043".into()),
+            ]),
             condition_id: "3000".into(),
             shipping_type: "Flat".into(),
             shipping_service_1: "StandardInternational".into(),
@@ -991,7 +1054,10 @@ mod tests {
     fn parses_sample_delcampe_csv() {
         let preview = parse_delcampe_file(&fixture(), Lang::En).unwrap();
         assert_eq!(preview.count, 12);
-        assert!(preview.titles[0].contains("ALBEROBELLO"));
+        assert!(preview.listings[0].title.contains("ALBEROBELLO"));
+        assert_eq!(preview.listings[0].category_id, "9434");
+        assert!(preview.listings[0].image_url.contains("068_001.jpg"));
+        assert_eq!(preview.listings.len(), 12);
         assert_eq!(preview.currencies, vec!["EUR"]);
     }
 
@@ -999,7 +1065,7 @@ mod tests {
     fn converts_sample_with_heuristics() {
         let settings = complete_settings();
         let out = std::env::temp_dir().join("partenope-test-ebay.csv");
-        let result = convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
+        let result = convert_file(&fixture(), &out, &settings, &[], Lang::En).unwrap();
         assert_eq!(result.written, 12);
         assert_eq!(result.skipped, 0);
 
@@ -1069,7 +1135,7 @@ mod tests {
         settings.shipping_service_2 = "StandardInternational".into();
         settings.shipping_cost_2 = "6.50".into();
         let out = std::env::temp_dir().join("partenope-test-ebay-it.csv");
-        convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
+        convert_file(&fixture(), &out, &settings, &[], Lang::En).unwrap();
         let text = read_output(&out);
         assert!(text.contains("Template=fx_category_template_EBAY_IT"));
         assert!(text.contains("SiteID=IT|Country=IT|Currency=EUR"));
@@ -1097,7 +1163,7 @@ mod tests {
         settings.marketplace = "IT".into();
         settings.exchange_rate = 1.0;
         let out = std::env::temp_dir().join("partenope-test-ebay-it-remap.csv");
-        convert_file(&fixture(), &out, &settings, Lang::En).unwrap();
+        convert_file(&fixture(), &out, &settings, &[], Lang::En).unwrap();
         let (headers, records) = records_from_output(&read_output(&out), b',');
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Option"), "IT_PostePriorityMail");
         assert_eq!(cell(&headers, &records[0], "ShippingService-1:Cost"), "6.50");
@@ -1148,9 +1214,9 @@ mod tests {
     fn refuses_incomplete_settings() {
         let settings = Settings::default();
         let out = std::env::temp_dir().join("partenope-test-empty.csv");
-        let err = convert_file(&fixture(), &out, &settings, Lang::En).unwrap_err();
+        let err = convert_file(&fixture(), &out, &settings, &[], Lang::En).unwrap_err();
         assert!(err.contains("Location"));
-        let err_it = convert_file(&fixture(), &out, &settings, Lang::It).unwrap_err();
+        let err_it = convert_file(&fixture(), &out, &settings, &[], Lang::It).unwrap_err();
         assert!(err_it.contains("Località"));
     }
 
@@ -1159,6 +1225,23 @@ mod tests {
         let long = "A".repeat(100);
         let clipped = clip_title(&long);
         assert!(clipped.chars().count() <= TITLE_MAX);
+    }
+
+    #[test]
+    fn listing_override_title_and_category() {
+        let mut settings = complete_settings();
+        settings.exchange_rate = 1.0;
+        let out = std::env::temp_dir().join("partenope-test-overrides.csv");
+        let overrides = [ListingOverride {
+            index: 0,
+            title: Some("Custom Alberobello title".into()),
+            ebay_category: Some("99999".into()),
+        }];
+        convert_file(&fixture(), &out, &settings, &overrides, Lang::En).unwrap();
+        let (headers, records) = records_from_output(&read_output(&out), b',');
+        assert_eq!(cell(&headers, &records[0], "*Title"), "Custom Alberobello title");
+        assert_eq!(cell(&headers, &records[0], "*Category"), "99999");
+        assert_eq!(cell(&headers, &records[1], "*Category"), "262043");
     }
 
     #[test]

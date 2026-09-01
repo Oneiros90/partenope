@@ -8,9 +8,11 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "wasm": "wasm-pack build src-tauri --target web --out-dir ../src/wasm --out-name partenope_wasm --no-default-features",
+    "web": "npm run wasm && vite",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "vite": "^6.3.0"
   }
 }

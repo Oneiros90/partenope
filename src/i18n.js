@@ -14,7 +14,6 @@ const STRINGS = {
     rateHintConvert: "The CSV is in {src}: 1 {src} = rate × {target}",
     listingLegend: "Listing",
     location: "Location (*Location)",
-    defaultCategory: "Default eBay category",
     condition: "Condition (*ConditionID)",
     conditionUsed: "3000 — Used",
     conditionNew: "1000 — New",
@@ -61,6 +60,26 @@ const STRINGS = {
     warningsSuffix: " — {count} warnings",
     exported: "Exported {count} listings to {path}{extra}",
     dropFallback: "Use Choose file to load the CSV",
+    exportFromHere: "Export it from here!",
+    searchListings: "Search listings…",
+    filterTruncated: "Truncated titles",
+    colPhoto: "Photo",
+    colTitle: "Title",
+    colDelcampe: "Delcampe category",
+    colEbay: "eBay category",
+    categoryAutomatic: "Automatic",
+    categoryMapTitle: "Category mapping",
+    categoryMapHint:
+      "Default eBay category for listings set to Automatic, by Delcampe category.",
+    titleTooLong: "Longer than {max} characters: eBay will truncate it",
+    comboSearch: "Search categories…",
+    resolvingCategories: "Looking up category names…",
+    loadingCsv: "Loading CSV and Delcampe categories…",
+    loadingEbay: "Loading eBay categories…",
+    ebayReady: "Loaded {count} eBay categories",
+    ebayEmpty: "Could not load eBay categories from the selected site",
+    categoriesPartial: "Resolved {resolved} of {total} Delcampe categories",
+    listingsEmpty: "No listings match the current filters",
   },
   it: {
     tagline: "Converti il CSV Delcampe nel formato di upload eBay",
@@ -77,7 +96,6 @@ const STRINGS = {
     rateHintConvert: "Il CSV è in {src}: 1 {src} = tasso × {target}",
     listingLegend: "Annuncio",
     location: "Località (*Location)",
-    defaultCategory: "Categoria eBay di default",
     condition: "Condizione (*ConditionID)",
     conditionUsed: "3000 — Usato",
     conditionNew: "1000 — Nuovo",
@@ -124,6 +142,26 @@ const STRINGS = {
     warningsSuffix: " — {count} avvisi",
     exported: "Esportati {count} annunci in {path}{extra}",
     dropFallback: "Usa il pulsante Scegli file per caricare il CSV",
+    exportFromHere: "Esportalo da qui!",
+    searchListings: "Cerca inserzioni…",
+    filterTruncated: "Titoli troncati",
+    colPhoto: "Foto",
+    colTitle: "Titolo",
+    colDelcampe: "Categoria Delcampe",
+    colEbay: "Categoria eBay",
+    categoryAutomatic: "Automatica",
+    categoryMapTitle: "Categorie",
+    categoryMapHint:
+      "Categoria eBay di default per le inserzioni impostate su Automatica, per ogni categoria Delcampe.",
+    titleTooLong: "Oltre {max} caratteri: eBay lo troncherà",
+    comboSearch: "Cerca categorie…",
+    resolvingCategories: "Ricerca nomi categorie…",
+    loadingCsv: "Caricamento CSV e categorie Delcampe…",
+    loadingEbay: "Caricamento categorie eBay…",
+    ebayReady: "Caricate {count} categorie eBay",
+    ebayEmpty: "Impossibile caricare le categorie eBay dal sito scelto",
+    categoriesPartial: "Risolte {resolved} di {total} categorie Delcampe",
+    listingsEmpty: "Nessuna inserzione corrisponde ai filtri",
   },
 };
 
@@ -131,6 +169,10 @@ let current = "en";
 
 export function localeFromTag(tag) {
   return String(tag || "en").toLowerCase().startsWith("it") ? "it" : "en";
+}
+
+export function currentLocale() {
+  return current;
 }
 
 export function setLocale(tag) {

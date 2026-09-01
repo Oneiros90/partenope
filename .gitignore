@@ -15,6 +15,9 @@ dist-ssr
 # WASM build artifacts (regenerated)
 src/wasm/
 
+# Local agent briefing (not in git)
+AGENTS.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
