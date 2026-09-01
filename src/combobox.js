@@ -84,7 +84,7 @@ function filterOptions(config, query) {
     id: item.id,
     label: item.label,
   }));
-  const catalog = [...(config.options || [])].sort((a, b) =>
+  const catalog = (config.options || []).slice().sort((a, b) =>
     optionLabel(a, config.locale).localeCompare(optionLabel(b, config.locale), config.locale || "en", {
       sensitivity: "base",
     }),

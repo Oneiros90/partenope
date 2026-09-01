@@ -52,7 +52,7 @@ Web locally (requires [`wasm-pack`](https://rustwasm.github.io/wasm-pack/)):
 npm run web
 ```
 
-This compiles the WASM crate and starts a Vite dev server with hot-reload at [http://localhost:1420](http://localhost:1420). To rebuild WASM only (after Rust changes, while the server is already running):
+This compiles the WASM crate and starts a Vite dev server with hot-reload at [http://localhost:1420](http://localhost:1420). Category names on the web go through a [Cloudflare Worker](cloudflare/proxy/README.md) (`https://partenope.kfy87mhgh8.workers.dev`) so the browser does not hit Delcampe or eBay CORS. To rebuild WASM only (after Rust changes, while the server is already running):
 
 ```bash
 npm run wasm

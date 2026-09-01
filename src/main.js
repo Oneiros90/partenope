@@ -2,6 +2,7 @@ import { applyI18n, currentLocale, setLocale, t } from "./i18n.js";
 import { bindCombobox } from "./combobox.js";
 import {
   TITLE_MAX,
+  catalogFetchUrl,
   delcampeLabel,
   ebayLabel,
   loadEbayCategories,
@@ -80,14 +81,7 @@ async function getWasm() {
 }
 
 async function fetchText(url) {
-  const headers = {};
-  if (url.includes("delcampe.net")) {
-    headers["X-Requested-With"] = "XMLHttpRequest";
-    headers.Accept = "application/json, text/javascript, */*; q=0.01";
-  } else if (url.includes("pics.ebay.com")) {
-    headers.Accept = "text/csv, text/plain, */*; q=0.8";
-  }
-  const response = await fetch(url, { headers });
+  const response = await fetch(catalogFetchUrl(url));
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -579,7 +573,9 @@ function scheduleSave() {
 function setEbayCatalog(rows) {
   const sorted = sortEbayCatalog(rows, currentLocale());
   ebayCatalog.length = 0;
-  ebayCatalog.push(...sorted);
+  for (const row of sorted) {
+    ebayCatalog.push(row);
+  }
 }
 
 async function loadEbayCatalog() {

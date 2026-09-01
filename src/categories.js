@@ -1,5 +1,86 @@
 export const TITLE_MAX = 80;
 
+/** Cloudflare Worker: CORS-safe catalog proxy (web and Tauri webview). */
+export const CATALOG_PROXY = "https://partenope.kfy87mhgh8.workers.dev";
+
+export function ebayCategoryIdsUrl(marketplace) {
+  const code = { IT: "IT", UK: "UK", DE: "DE", FR: "FR" }[(marketplace || "US").toUpperCase()] || "US";
+  return `https://pics.ebay.com/aw/pics/pdf/us/file_exchange/CategoryIDs-${code}.csv`;
+}
+
+export function catalogFetchUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const ebay = parsed.pathname.match(/CategoryIDs-([A-Z]{2})\.csv$/);
+    if (
+      (parsed.hostname === "pics.ebay.com" || parsed.hostname.endsWith(".ebay.com")) &&
+      ebay
+    ) {
+      return `${CATALOG_PROXY}/ebay/CategoryIDs-${ebay[1]}.csv`;
+    }
+    const delcampe = parsed.pathname.match(/^\/(it|en_GB)\/category-search-id$/);
+    const id = parsed.searchParams.get("id");
+    if (
+      (parsed.hostname === "www.delcampe.net" || parsed.hostname === "delcampe.net") &&
+      delcampe &&
+      id
+    ) {
+      return `${CATALOG_PROXY}/delcampe/${delcampe[1]}/category-search-id?id=${encodeURIComponent(id)}`;
+    }
+  } catch {
+    /* keep original */
+  }
+  return url;
+}
+
+function splitCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += c;
+      }
+    } else if (c === '"') {
+      inQuotes = true;
+    } else if (c === ",") {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += c;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+/** File Exchange `CategoryIDs-*.csv` (`CategoryID,Category Path`). */
+export function parseEbayCategoryIdsCsv(text) {
+  const raw = String(text || "").replace(/^\uFEFF/, "");
+  const rows = [];
+  const seen = new Set();
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const cols = splitCsvLine(line);
+    const id = cols[0] || "";
+    const path = cols[1] || "";
+    if (!id || !/^\d+$/.test(id) || !path) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    rows.push({ id, en: path, it: path });
+  }
+  return rows;
+}
+
 export function delcampeLabel(map, id) {
   const key = String(id || "").trim();
   if (!key) return "";
@@ -45,19 +126,6 @@ export async function resolveDelcampeNames(locale, listings, io) {
 }
 
 export async function loadEbayCategories(marketplace, locale, io) {
-  if (io.isTauri) {
-    return io.invoke("load_ebay_categories", { marketplace, locale });
-  }
-  const wasm = await io.getWasm();
-  const loader = new wasm.EbayCatalogLoader(marketplace || "US");
-  while (true) {
-    const url = loader.nextUrl();
-    if (!url) break;
-    try {
-      loader.addPage(url, await io.fetchText(url));
-    } catch {
-      loader.addPage(url, "");
-    }
-  }
-  return JSON.parse(loader.categoriesJson(locale || "en"));
+  const text = await io.fetchText(ebayCategoryIdsUrl(marketplace));
+  return sortEbayCatalog(parseEbayCategoryIdsCsv(text), locale);
 }
