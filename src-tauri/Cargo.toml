@@ -1,6 +1,6 @@
 [package]
 name = "partenope"
-version = "0.2.2"
+version = "0.2.3"
 description = "Convertitore CSV Delcampe → eBay"
 authors = ["Partenope"]
 edition = "2021"
